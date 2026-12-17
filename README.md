@@ -9,17 +9,20 @@ A deterministic paper-trading bot for make.fun's `pumpfun-replay` template
 
 ## Strategy
 
-- **Selective momentum entries.** Every bonding curve's recent tape is tracked.
-  A curve is bought only after it has survived its launch minutes and then
-  shows broad, accelerating buy pressure: net SOL inflow over a short window,
-  several distinct buyers, price rising but not vertical, still near its
-  window high, and no single wallet dominating the buys.
-- **Pyramid into strength.** The first buy is small; size is added only while
-  price rises and net inflow continues, up to a per-position cap and a total
-  exposure cap. False starts stay cheap, runners get real size.
-- **Layered exits.** Hard stop-loss, a trailing stop once in profit, a
-  take-profit cap, a flow-fade exit when heavy net outflow starts, and a time
-  limit so capital recycles into fresh setups.
+- **Graduation momentum entries.** Every bonding curve's recent tape is
+  tracked. A curve is bought only once its real reserve has pushed into the
+  upper half of the curve (the stretch where coins that keep running tend to
+  complete) and its tape shows broad, accelerating buy pressure: strong net
+  SOL inflow over a short window, several distinct buyers, price at its
+  window high, and no single wallet dominating the buys. Buy orders carry a
+  tight slippage cap, so a price that has already run away during the
+  execution latency simply does not fill.
+- **Small, fixed size.** One modest position per coin, at most four at once;
+  no averaging up into a move that is already extended.
+- **Layered exits.** A take-profit that locks the typical graduation move, a
+  hard stop-loss, a trailing stop once in profit, a flow-fade exit when heavy
+  net outflow starts, and a short time limit so capital recycles into fresh
+  setups.
 - **Guardrail probes.** Tiny round trips on liquid curves keep the entry above
   the minimum bar (round trips of at least 0.01 SOL on at least 20 coins)
   without putting meaningful capital at risk.

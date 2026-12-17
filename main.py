@@ -2,15 +2,16 @@
 
 The harness says hello, then sends one batch per slot; this bot answers each batch
 with orders. Strategy in one paragraph: watch every bonding curve's recent tape,
-and only buy curves that have survived their launch minutes and then show broad,
-accelerating buy pressure (net SOL inflow over a short window, several distinct
-buyers, price rising but not vertical, still near its window high, no single
-wallet dominating). The first buy is a small probe of conviction; size is added
-only into strength while inflow continues, so false starts stay cheap and runners
-get real size. Positions leave on a hard stop, a trailing stop once in profit, a
-flow-fade exit, or a time limit. A separate tiny round-trip lane keeps the entry
-above the guardrail bar (round trips of at least 0.01 SOL on at least 20 coins)
-without putting meaningful capital at risk.
+and only buy curves whose real reserve has pushed into the upper half of the
+curve -- the graduation stretch -- while showing broad, accelerating buy
+pressure (strong net SOL inflow over a short window, several distinct buyers,
+price at its window high, no single wallet dominating). Buys carry a tight
+slippage cap so a price that ran away during the execution latency does not
+fill. Positions are small and fixed-size, and leave on a take-profit that locks
+the typical graduation move, a hard stop, a trailing stop once in profit, a
+flow-fade exit, or a short time limit. A separate tiny round-trip lane keeps
+the entry above the guardrail bar (round trips of at least 0.01 SOL on at
+least 20 coins) without putting meaningful capital at risk.
 
 Deterministic: no clock, no randomness, no I/O; iteration order is either the
 batch order or an explicit sort. Paper money only.
@@ -27,41 +28,43 @@ import makefun_bot  # noqa: E402
 SOL = makefun_bot.LAMPORTS_PER_SOL
 FEE = 0.0125  # protocol + creator fee on each curve trade, roughly
 
-# --- entry signal -----------------------------------------------------------
-WINDOW = 40            # slots of tape the entry signal reads
-MIN_AGE = 400          # slots since create before a curve may be bought
-MIN_REAL_SOL = 3.0     # curve must already hold this much real SOL
-MAX_REAL_SOL = 70.0    # ...and not be so mature the move is mostly done
-MIN_NET_SOL = 1.2      # net inflow over the window
-MIN_BUYS = 4
-MIN_BUYERS = 4
-MIN_UP = 0.05          # price rise over the window, lower bound
-MAX_UP = 1.20          # ...upper bound: skip vertical candles
-NEAR_HIGH = 0.93       # price at least this share of the window high
-MAX_BUYER_SHARE = 0.60
-ACCEL = 0.8            # newer-half net inflow >= ACCEL * older-half
+# --- entry signal: graduation momentum ---------------------------------------
+# Coins that push their real reserve into the upper half of the curve tend to
+# keep running toward completion; that final stretch is where this bot buys.
+WINDOW = 30            # slots of tape the entry signal reads
+MIN_AGE = 0            # slots since create before a curve may be bought
+MIN_REAL_SOL = 35.0    # curve must already hold this much real SOL
+MAX_REAL_SOL = 78.0    # ...and not be so close to completion the move is done
+MIN_NET_SOL = 3.5      # net inflow over the window
+MIN_BUYS = 3
+MIN_BUYERS = 3
+MIN_UP = 0.0           # price rise over the window, lower bound
+MAX_UP = 2.0           # ...upper bound: skip vertical candles
+NEAR_HIGH = 0.98       # price at least this share of the window high
+MAX_BUYER_SHARE = 0.70
+ACCEL = 1.2            # newer-half net inflow >= ACCEL * older-half
 
 # --- sizing -----------------------------------------------------------------
-INITIAL_SOL = 0.08
-ADD_SOL = 0.18
-MAX_POSITION_SOL = 1.4
-MAX_EXPOSURE_SOL = 5.0
+INITIAL_SOL = 0.20
+ADD_SOL = 0.15
+MAX_POSITION_SOL = 0.20
+MAX_EXPOSURE_SOL = 6.0
 MAX_MAIN = 4           # leave one position slot for guardrail probes
 MIN_BUY_SOL = 0.01
-BUY_SLIP_BPS = 2000
+BUY_SLIP_BPS = 150
 SELL_SLIP_BPS = 10_000
 
 # --- exits ------------------------------------------------------------------
-STOP_LOSS = 0.18       # sell whole position at -18% vs cost
-TRAIL_ARM = 0.08       # trailing stop arms at +8%
-TRAIL = 0.25           # ...and exits 25% below the best liquidation value
-TAKE_PROFIT = 2.0      # hard exit at +200%
+STOP_LOSS = 0.10       # sell whole position at -10% vs cost
+TRAIL_ARM = 0.03       # trailing stop arms at +3%
+TRAIL = 0.12           # ...and exits 12% below the best liquidation value
+TAKE_PROFIT = 0.15     # hard exit at +15%: lock the typical graduation move
 FADE_WINDOW = 15
-FADE_NET_SOL = -1.5    # heavy net outflow while not well in profit: leave
-MAX_HOLD = 1800        # slots; extended while comfortably up
-MAX_HOLD_HARD = 4200
+FADE_NET_SOL = -3.0    # heavy net outflow while not well in profit: leave
+MAX_HOLD = 300         # slots; extended while comfortably up
+MAX_HOLD_HARD = 1200
 COOLDOWN = 300
-MAX_ENTRIES = 2
+MAX_ENTRIES = 1
 
 # --- guardrail probes -------------------------------------------------------
 TARGET_COINS = 24
@@ -289,10 +292,10 @@ def on_batch(state, batch):
         if curve is None or curve.complete or tape is None:
             continue
         price = price_of(curve)
-        if price < h.last_buy_price * 1.02:
+        if price < h.last_buy_price * 1.10:
             continue
         flow = window_stats(tape, now, 20)
-        if flow["net"] <= 0:
+        if flow["net"] < 1.0:
             continue
         amount = min(ADD_SOL, MAX_POSITION_SOL - h.spent,
                      state.max_buy_lamports(mint) / SOL)
